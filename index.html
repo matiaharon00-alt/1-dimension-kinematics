@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1D Kinematics Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a1c23; color: #c8d0e8; font-family: 'Segoe UI', Arial, sans-serif; display: flex; height: 100vh; overflow: hidden; }
+
+  #canvas-area { flex: 1; position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #panel {
+    width: 310px; min-width: 310px; background: #1e2130;
+    border-left: 2px solid #3c4155;
+    display: flex; flex-direction: column;
+    padding: 14px 14px 10px;
+    overflow-y: auto; gap: 0;
+  }
+
+  .sep { height: 1px; background: #3c4155; margin: 10px 0; }
+
+  button {
+    background: #2a2f45; border: 1px solid #4a5070; color: #c8d0e8;
+    border-radius: 5px; cursor: pointer; font-size: 13px;
+    padding: 0 6px; transition: background 0.15s;
+  }
+  button:hover { background: #35405a; }
+  button:active { background: #4a5070; }
+  button.active { background: #3a5090; border-color: #5070c0; color: #e0eaff; }
+  button:disabled { opacity: 0.45; cursor: default; background: #2a2f45; }
+
+  #mode-btn { width: 100%; height: 40px; font-size: 14px; margin-bottom: 10px; }
+
+  .param-label { font-size: 12px; color: #8090b0; margin-bottom: 4px; margin-top: 8px; }
+  .param-row { display: flex; gap: 4px; height: 34px; }
+  .param-row input {
+    flex: 1; background: #252a3a; border: 1px solid #4a5070;
+    color: #d0daf0; border-radius: 4px; padding: 0 8px;
+    font-size: 14px; outline: none;
+  }
+  .param-row input:focus { border-color: #6080c0; }
+  .param-row input:disabled { opacity: 0.45; }
+  .step-btn { width: 36px; font-size: 16px; }
+
+  .btn-row { display: flex; gap: 5px; margin-top: 4px; }
+  .btn-row button { flex: 1; height: 40px; font-size: 13px; }
+
+  #reset-btn { width: 100%; height: 40px; font-size: 13px; margin-top: 5px; }
+
+  .speed-row { display: flex; gap: 4px; margin-top: 4px; }
+  .speed-row button { flex: 1; height: 32px; font-size: 11px; }
+
+  .hint { font-size: 11px; color: #505870; margin-top: 8px; line-height: 1.6; }
+
+  #hud {
+    position: absolute; top: 30%; left: 14px; transform: translateY(-50%);
+    background: rgba(0,0,0,0.55); border-radius: 6px;
+    padding: 6px 10px; font-family: 'Courier New', monospace;
+    font-size: 18px; color: #c8dcff; pointer-events: none;
+    line-height: 1.65;
+  }
+
+  #title-overlay {
+    position: absolute; top: 10px; left: 0; right: 0;
+    text-align: center; font-size: 15px; color: #96a5c8;
+    pointer-events: none;
+  }
+
+  #progress-wrap {
+    position: absolute; bottom: 8px; left: 10px; right: 10px;
+    pointer-events: none;
+  }
+  #progress-bg {
+    height: 10px; background: #323747; border-radius: 5px; overflow: hidden;
+  }
+  #progress-fill {
+    height: 100%; background: #5090e0; border-radius: 5px;
+    width: 0%; transition: width 0.05s linear;
+  }
+  #progress-label {
+    text-align: right; font-size: 12px; color: #6070a0;
+    margin-bottom: 3px;
+  }
+
+  #error-msg { color: #e05050; font-size: 12px; min-height: 16px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div id="canvas-area">
+  <canvas id="canvas"></canvas>
+  <div id="title-overlay">1D Kinematics  |  x(t) = x0 + v0*t + (1/2)*a*t^2</div>
+  <div id="hud">
+    <div id="hud-t">t  = 0.00 s</div>
+    <div id="hud-x">x  = 0.00 m</div>
+    <div id="hud-v">v  = 0.00 m/s</div>
+    <div id="hud-a">a  = 0.0 m/s^2</div>
+  </div>
+  <div id="progress-wrap">
+    <div id="progress-label">0.0 / 5 s</div>
+    <div id="progress-bg"><div id="progress-fill"></div></div>
+  </div>
+</div>
+
+<div id="panel">
+  <button id="mode-btn">Mode: Car</button>
+  <div class="sep"></div>
+
+  <div class="param-label">Initial Position x0 (m)</div>
+  <div class="param-row">
+    <input id="inp-x0" type="text" value="0">
+    <button class="step-btn" data-param="x0" data-dir="1">&#9650;</button>
+    <button class="step-btn" data-param="x0" data-dir="-1">&#9660;</button>
+  </div>
+
+  <div class="param-label">Initial Velocity v0 (m/s)</div>
+  <div class="param-row">
+    <input id="inp-v0" type="text" value="0">
+    <button class="step-btn" data-param="v0" data-dir="1">&#9650;</button>
+    <button class="step-btn" data-param="v0" data-dir="-1">&#9660;</button>
+  </div>
+
+  <div class="param-label">Acceleration a (m/s^2)</div>
+  <div class="param-row">
+    <input id="inp-a" type="text" value="0">
+    <button class="step-btn" data-param="a" data-dir="1">&#9650;</button>
+    <button class="step-btn" data-param="a" data-dir="-1">&#9660;</button>
+  </div>
+
+  <div class="param-label">Run Time (s)</div>
+  <div class="param-row">
+    <input id="inp-tmax" type="text" value="5">
+    <button class="step-btn" data-param="tmax" data-dir="1">&#9650;</button>
+    <button class="step-btn" data-param="tmax" data-dir="-1">&#9660;</button>
+  </div>
+
+  <div id="error-msg"></div>
+  <div class="sep"></div>
+
+  <div class="btn-row">
+    <button id="play-btn">Play</button>
+    <button id="pause-btn">Pause</button>
+  </div>
+  <button id="reset-btn">Reset</button>
+
+  <div class="sep"></div>
+
+  <div class="param-label">Slow Motion</div>
+  <div class="speed-row">
+    <button class="speed-btn active" data-mult="1">1x (normal)</button>
+    <button class="speed-btn" data-mult="0.5">1/2x (slow)</button>
+    <button class="speed-btn" data-mult="0.2">1/5x (slow)</button>
+  </div>
+
+  <div class="hint">
+    Space: play/pause &nbsp; R: reset<br>
+    F11: fullscreen
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+const state = {
+  mode: 'car',      // 'car' | 'freefall'
+  x0: 0, v0: 0, a: 0, tMax: 5,
+  t: 0, x: 0, v: 0,
+  playing: false,
+  speedMult: 1.0,
+};
+
+function positionAt(t) { return state.x0 + state.v0 * t + 0.5 * state.a * t * t; }
+function velocityAt(t) { return state.v0 + state.a * t; }
+
+function resetSim() {
+  state.t = 0;
+  state.x = state.x0;
+  state.v = state.v0;
+  state.playing = false;
+}
+
+function playSim() {
+  if (!syncInputs()) return;
+  if (state.t >= state.tMax) resetSim();
+  state.playing = true;
+}
+
+function pauseSim() { state.playing = false; }
+
+// ─── Input sync ───────────────────────────────────────────────────────────────
+const inputs = {
+  x0:   document.getElementById('inp-x0'),
+  v0:   document.getElementById('inp-v0'),
+  a:    document.getElementById('inp-a'),
+  tmax: document.getElementById('inp-tmax'),
+};
+const errEl = document.getElementById('error-msg');
+
+function syncInputs() {
+  const x0  = parseFloat(inputs.x0.value);
+  const v0  = parseFloat(inputs.v0.value);
+  const a   = state.mode === 'freefall' ? -10 : parseFloat(inputs.a.value);
+  const tMax = parseFloat(inputs.tmax.value);
+
+  if (isNaN(x0)) { errEl.textContent = "Invalid x0"; return false; }
+  if (isNaN(v0)) { errEl.textContent = "Invalid v0"; return false; }
+  if (isNaN(a))  { errEl.textContent = "Invalid a";  return false; }
+  if (isNaN(tMax) || tMax < 1) { errEl.textContent = "Run time must be >= 1 s"; return false; }
+
+  state.x0 = x0; state.v0 = v0; state.a = a; state.tMax = tMax;
+  errEl.textContent = '';
+  resetSim();
+  return true;
+}
+
+// Steppers
+document.querySelectorAll('.step-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const param = btn.dataset.param;
+    const dir   = parseInt(btn.dataset.dir);
+    const inp   = inputs[param];
+    let cur = parseInt(parseFloat(inp.value)) || 0;
+    if (param === 'tmax' && cur + dir < 1) return;
+    cur += dir;
+    inp.value = cur;
+    if (param === 'a' && state.mode === 'freefall') return;
+  });
+});
+
+// Mode toggle
+const modeBtn = document.getElementById('mode-btn');
+modeBtn.addEventListener('click', () => {
+  state.mode = state.mode === 'car' ? 'freefall' : 'car';
+  modeBtn.textContent = state.mode === 'car' ? 'Mode: Car' : 'Mode: Free Fall';
+  const aInp = inputs.a;
+  const aStepBtns = document.querySelectorAll('[data-param="a"]');
+  if (state.mode === 'freefall') {
+    aInp.value = '-10'; aInp.disabled = true;
+    aStepBtns.forEach(b => b.disabled = true);
+  } else {
+    aInp.disabled = false;
+    aStepBtns.forEach(b => b.disabled = false);
+  }
+  syncInputs();
+  resetSim();
+});
+
+// Play / Pause / Reset
+document.getElementById('play-btn').addEventListener('click', playSim);
+document.getElementById('pause-btn').addEventListener('click', pauseSim);
+document.getElementById('reset-btn').addEventListener('click', () => { syncInputs(); });
+
+// Speed buttons
+document.querySelectorAll('.speed-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.speedMult = parseFloat(btn.dataset.mult);
+    document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space')  { e.preventDefault(); state.playing ? pauseSim() : playSim(); }
+  if (e.code === 'KeyR')   { syncInputs(); }
+  if (e.code === 'F11')    { e.preventDefault(); toggleFullscreen(); }
+});
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+}
+
+// ─── Canvas rendering ─────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const PPM = 60;          // pixels per meter
+const GRID_M = 5;        // label every 5 m
+const GRID_PX = PPM * GRID_M;
+
+function resizeCanvas() {
+  const area = canvas.parentElement;
+  canvas.width  = area.clientWidth;
+  canvas.height = area.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ─── Drawing helpers ──────────────────────────────────────────────────────────
+function drawCar(cx, cy) {
+  // Chassis
+  ctx.fillStyle = '#3478dc';
+  roundRect(cx - 54, cy - 28, 108, 28, 5);
+  ctx.fillStyle = '#3478dc'; ctx.fill();
+  ctx.strokeStyle = '#142864'; ctx.lineWidth = 2; ctx.stroke();
+
+  // Cabin
+  roundRect(cx - 36, cy - 52, 72, 26, 7);
+  ctx.fillStyle = '#3478dc'; ctx.fill();
+  ctx.strokeStyle = '#142864'; ctx.lineWidth = 2; ctx.stroke();
+
+  // Window
+  ctx.fillStyle = 'rgba(140,190,255,0.65)';
+  roundRect(cx - 30, cy - 50, 60, 22, 4);
+  ctx.fill();
+
+  // Headlight
+  ctx.fillStyle = '#fff077';
+  roundRect(cx + 44, cy - 22, 10, 8, 2); ctx.fill();
+  // Taillight
+  ctx.fillStyle = '#c83030';
+  roundRect(cx - 54, cy - 22, 10, 8, 2); ctx.fill();
+
+  // Wheels
+  for (const wx of [cx - 34, cx + 34]) {
+    ctx.beginPath(); ctx.arc(wx, cy, 16, 0, Math.PI*2);
+    ctx.fillStyle = '#1e1e1e'; ctx.fill();
+    ctx.beginPath(); ctx.arc(wx, cy, 10, 0, Math.PI*2);
+    ctx.fillStyle = '#b4b4b4'; ctx.fill();
+    ctx.beginPath(); ctx.arc(wx, cy, 5, 0, Math.PI*2);
+    ctx.fillStyle = '#1e1e1e'; ctx.fill();
+  }
+}
+
+function drawBall(cx, cy, r) {
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.fillStyle = '#d25040'; ctx.fill();
+  ctx.strokeStyle = '#781e14'; ctx.lineWidth = 3; ctx.stroke();
+  // Shine
+  ctx.beginPath(); ctx.arc(cx - r/3, cy - r/3, r/4, 0, Math.PI*2);
+  ctx.fillStyle = '#ff9682'; ctx.fill();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ─── Scene drawing ─────────────────────────────────────────────────────────────
+function drawCarScene() {
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#1e2028'; ctx.fillRect(0, 0, W, H);
+
+  const roadTop = H * 0.58, roadBot = H * 0.72;
+  const anchorX = W / 2;
+
+  // Grid lines (sky portion only)
+  ctx.strokeStyle = '#32384b'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#64729a'; ctx.font = '12px Segoe UI,Arial,sans-serif';
+  ctx.textAlign = 'center';
+
+  const worldLeft = state.x - anchorX / PPM;
+  const firstMark = Math.floor(worldLeft / GRID_M) * GRID_M;
+  for (let m = firstMark; ; m += GRID_M) {
+    const sx = anchorX + (m - state.x) * PPM;
+    if (sx > W + GRID_PX) break;
+    if (sx < -GRID_PX) continue;
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, roadTop); ctx.stroke();
+    ctx.fillText(m + 'm', sx, roadTop - 6);
+  }
+
+  // Road
+  ctx.fillStyle = '#373a41'; ctx.fillRect(0, roadTop, W, roadBot - roadTop);
+  ctx.strokeStyle = '#dcdcdc'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, roadTop); ctx.lineTo(W, roadTop); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, roadBot); ctx.lineTo(W, roadBot); ctx.stroke();
+
+  // Dashes
+  const centerY = (roadTop + roadBot) / 2;
+  const dashLen = 40, gapLen = 20, period = dashLen + gapLen;
+  const pixOff = (state.x - state.x0) * PPM;
+  let phase = ((pixOff % period) + period) % period;  // always positive
+  ctx.strokeStyle = '#f0c832'; ctx.lineWidth = 3;
+  for (let x = -phase; x < W + dashLen; x += period) {
+    const x1 = Math.max(x, 0), x2 = Math.min(x + dashLen, W);
+    if (x1 < x2) { ctx.beginPath(); ctx.moveTo(x1, centerY); ctx.lineTo(x2, centerY); ctx.stroke(); }
+  }
+
+  drawCar(anchorX, roadTop);
+}
+
+function drawFreefallScene() {
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#12162a'; ctx.fillRect(0, 0, W, H);
+
+  const anchorY = H / 2;
+  const axisX = 70;
+
+  // Horizontal tick lines
+  ctx.fillStyle = '#64729a'; ctx.font = '12px Segoe UI,Arial,sans-serif';
+  ctx.textAlign = 'right';
+
+  const topWorld = state.x + anchorY / PPM;
+  const firstMark = Math.ceil(topWorld / GRID_M) * GRID_M;
+  for (let m = firstMark; ; m -= GRID_M) {
+    const sy = anchorY - (m - state.x) * PPM;
+    if (sy > H + GRID_PX) break;
+    if (sy < -GRID_PX) continue;
+    ctx.strokeStyle = '#32384b'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W, sy); ctx.stroke();
+    ctx.fillStyle = '#64729a';
+    ctx.fillText(m + 'm', axisX - 4, sy + 4);
+    ctx.strokeStyle = '#505870'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(axisX - 8, sy); ctx.lineTo(axisX + 8, sy); ctx.stroke();
+  }
+
+  // Axis line
+  ctx.strokeStyle = '#505870'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(axisX, 0); ctx.lineTo(axisX, H); ctx.stroke();
+
+  drawBall(W / 2, anchorY, 26);
+}
+
+// ─── HUD update ───────────────────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('hud-t').textContent = `t  = ${state.t.toFixed(2)} s`;
+  document.getElementById('hud-x').textContent = `x  = ${state.x.toFixed(2)} m`;
+  document.getElementById('hud-v').textContent = `v  = ${state.v.toFixed(2)} m/s`;
+  document.getElementById('hud-a').textContent = `a  = ${state.a.toFixed(1)} m/s^2`;
+
+  const pct = state.tMax > 0 ? Math.min(state.t / state.tMax, 1) * 100 : 0;
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('progress-label').textContent =
+    `${state.t.toFixed(1)} / ${state.tMax.toFixed(0)} s`;
+}
+
+// ─── Main loop ────────────────────────────────────────────────────────────────
+let lastTime = null;
+
+function loop(timestamp) {
+  if (lastTime === null) lastTime = timestamp;
+  let dt = (timestamp - lastTime) / 1000;
+  lastTime = timestamp;
+  dt = Math.min(dt, 1/30);
+
+  if (state.playing) {
+    state.t = Math.min(state.t + dt * state.speedMult, state.tMax);
+    state.x = positionAt(state.t);
+    state.v = velocityAt(state.t);
+    if (state.t >= state.tMax) state.playing = false;
+  }
+
+  if (state.mode === 'car') drawCarScene();
+  else drawFreefallScene();
+  updateHUD();
+
+  requestAnimationFrame(loop);
+}
+
+// Init
+syncInputs();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
